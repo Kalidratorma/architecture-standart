@@ -1,0 +1,75 @@
+@startuml
+skinparam dpi 140
+skinparam shadowing false
+skinparam rectangle {
+  BorderColor #4A5568
+  BackgroundColor #F7FAFC
+}
+skinparam package {
+  BackgroundColor #EDF2F7
+  BorderColor #A0AEC0
+}
+skinparam ArrowColor #2D3748
+skinparam defaultFontName DejaVu Sans
+
+title Диаграмма контейнеров (MVP) — Интернет-банк и АБС
+
+actor "Клиент" as A_CLIENT
+actor "Менеджер бэк-офиса" as A_BACK
+
+' Интернет-банк — детализируем
+package "Интернет-банк" as C_IB {
+  rectangle "Веб-клиент\n(браузер SPA/SSR)" as C_IB_UI
+  rectangle "WebApp (ASP.NET /* MVC/Core */)\nМонолит/модуль депозиты" as C_IB_APP
+  rectangle "API Gateway\n(Reverse Proxy + Routing)" as C_IB_APIGW
+  rectangle "Кеш Redis\n(ставки, справочники)" as C_IB_REDIS
+}
+
+' АБС — детализируем
+package "АБС" as C_ABS {
+  rectangle "СУБД Oracle\n(PL/SQL, процедуры)" as C_ABS_DB
+  rectangle "Сервер бизнес-логики\n(процедуры/службы)" as C_ABS_SVC
+  rectangle "Адаптер к АБС\n(Buffer/Queue/Retry)" as C_ABS_ADAPTER
+}
+
+' Прочие контейнеры
+rectangle "СМС-шлюз телеком-оператора" as C_SMS
+rectangle "Система кол-центра (CRM)" as C_CC
+rectangle "Kafka (шина событий)" as C_BUS
+
+' Пользовательские потоки
+A_CLIENT -down-> C_IB_UI : Использование интерфейса
+C_IB_UI -down-> C_IB_APIGW : HTTPS API
+C_IB_APIGW -down-> C_IB_APP : Internal API call
+C_IB_APP -down-> C_IB_REDIS : Получение справочников/ставок (R)
+
+' Передача заявки и защита АБС
+C_IB_APP -down-> C_ABS_ADAPTER : Создание/передача\nподтверждённой заявки
+C_ABS_ADAPTER -down-> C_ABS_SVC : Транзакции/валидация
+C_ABS_SVC -down-> C_ABS_DB : DML/PLSQL
+
+' События (при наличии)
+C_ABS_ADAPTER -right-> C_BUS : Публикация событий\n(создание/статус заявки)
+C_CC -right-> C_BUS : Подписка/публикация (опционально)
+
+' Уведомления
+C_ABS_SVC -down-> C_SMS : Отправка SMS-триггеров
+C_SMS -down-> A_CLIENT : Доставка уведомлений
+
+' Бэк-офис
+A_BACK -right-> C_ABS_SVC : Ручная обработка заявок (MVP)
+
+' Технические примечания
+note right of C_IB_APP
+  • Авторизация/аутентификация клиента
+  • Генерация персональных ставок (при наличии данных)
+  • Лимитирование/ретраи для запросов к АБС
+end note
+
+note bottom of C_ABS_ADAPTER
+  • Буферизация запросов и троттлинг
+  • Стабилизация нагрузки на АБС
+  • Трассировка и DLQ (если очередь)
+end note
+
+@enduml

@@ -1,0 +1,71 @@
+@startuml
+
+skinparam dpi 140
+skinparam shadowing false
+skinparam rectangle {
+  BorderColor #4A5568
+  BackgroundColor #F7FAFC
+}
+skinparam package {
+  BackgroundColor #EDF2F7
+  BorderColor #A0AEC0
+}
+skinparam ArrowColor #2D3748
+skinparam defaultFontName DejaVu Sans
+
+title Диаграмма контекста (MVP) — Онлайн-открытие депозитов
+
+' Actors
+actor "Клиент" as A_CLIENT
+actor "Сотрудник отделения\n(фронт-офис)" as A_BRANCH
+actor "Менеджер бэк-офиса\n(депозиты)" as A_BACK
+
+' Core systems (names kept as in assignment)
+rectangle "Сайт" as SYS_SITE
+rectangle "Интернет-банк" as SYS_IB
+rectangle "Автоматизированная банковская\nсистема (АБС)" as SYS_ABS
+rectangle "Система кол-центра" as SYS_CC
+rectangle "Партнёрский кол-центр" as SYS_PCC
+rectangle "СМС-шлюз телеком-оператора" as SYS_SMS
+rectangle "Телеком-оператор" as SYS_TELCO
+
+' Integration / middleware (MVP helpers)
+rectangle "API Gateway" as COMP_APIGW
+rectangle "Kafka (шина событий)" as BUS_KAFKA
+rectangle "Redis (кеш)" as COMP_REDIS
+rectangle "Адаптер к АБС" as COMP_ABS_ADAPTER
+rectangle "CRM (внутри системы кол-центра)" as COMP_CRM
+
+' Relations — external users
+A_CLIENT -down-> SYS_SITE : Просмотр ставок,\nзаявка на депозит
+A_CLIENT -down-> SYS_IB : Персонализированные ставки,\nзаявка с подтверждением SMS
+
+A_BRANCH -right-> SYS_ABS : Операции в отделении\n(текущий процесс)
+A_BACK -right-> SYS_ABS : Обработка заявок (MVP)
+
+' Site path
+SYS_SITE -right-> COMP_APIGW : Отправка заявок (https)
+COMP_APIGW -right-> SYS_CC : Создание обращения в системе\nкол-центра
+
+' Call center path
+SYS_CC -down-> COMP_CRM : Работа с обращениями
+SYS_CC -down-> SYS_ABS : (при необходимости) запрос данных\n/ регистрация заявки
+
+' Partner call center
+SYS_PCC -left-> SYS_CC : Обмен данными о заявках/ставках\n(регламентированный канал)
+
+' IB path
+SYS_IB -down-> COMP_APIGW : API вызовы (https, TLS)
+SYS_IB -down-> COMP_REDIS : Чтение справочников/ставок
+SYS_IB -down-> COMP_ABS_ADAPTER : Отправка подтверждённых заявок
+COMP_ABS_ADAPTER -down-> SYS_ABS : Защищённые запросы\n(буфер/троттлинг)
+
+' Events bus (перспектива/внутри MVP при наличии)
+COMP_ABS_ADAPTER -left-> BUS_KAFKA : Публикация событий
+SYS_CC -left-> BUS_KAFKA : Подписка/публикация (при наличии)
+
+' SMS notifications
+SYS_ABS -down-> SYS_SMS : Триггеры SMS по событиям\n(подтверждение ставки/открытие)
+SYS_SMS -down-> SYS_TELCO : Отправка SMS
+SYS_TELCO -down-> A_CLIENT : Доставка SMS
+@enduml
