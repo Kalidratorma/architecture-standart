@@ -1,0 +1,50 @@
+@startuml
+' Container — Rates distribution (Task4)
+skinparam dpi 140
+skinparam shadowing false
+skinparam rectangle {BackgroundColor #F7FAFC; BorderColor #4A5568}
+skinparam ArrowColor #2D3748
+skinparam defaultFontName DejaVu Sans
+
+title Контейнеры: Публикация ставок
+
+actor "Оператор КЦ" as A_CC
+actor "Оператор партнёрского КЦ" as A_PCC
+
+package "АБС" as ABS {
+  rectangle "DB Oracle\n(RatesRegistry)" as ABS_DB
+  rectangle "Службы/процедуры PL/SQL\n(вкл. экспорт)" as ABS_SVC
+}
+
+package "Интеграционное звено" as INT {
+  rectangle "Адаптер к АБС\n(RO queries, троттлинг)" as INT_ADAPTER
+  rectangle "Кэш/реплика ставок\n(TTL, invalidation)" as INT_CACHE
+  rectangle "ETL/Планировщик выгрузок\n(CSV/XLSX + шифрование)" as INT_ETL
+  rectangle "Зона обмена файлами\n(S3/почта/внешний доступ)" as INT_FILES
+}
+
+rectangle "Система кол-центра\n(внутр. CRM)" as CC
+rectangle "Партнёрский кол-центр\n(внешняя система)" as PCC
+
+' Потоки
+CC -down-> INT_CACHE : Чтение актуальных ставок (R)
+INT_CACHE -down-> INT_ADAPTER : Обновление/прогрев
+INT_ADAPTER -down-> ABS_SVC : Вызовы/процедуры (RO)
+ABS_SVC -down-> ABS_DB : DML/SELECT
+
+' Выгрузка для партнёра
+INT_ETL -right-> ABS_SVC : Получение слепка ставок
+INT_ETL -right-> INT_FILES : Публикация файла (CSV/XLSX)
+PCC -right-> INT_FILES : Забор файла по регламенту
+
+' Пользователи
+A_CC -right-> CC : Использование ставок в консультациях
+A_PCC -right-> PCC : Использование ставок в консультациях
+
+note bottom of INT_ETL
+  • Формат CSV/XLSX (UTF-8), схема колонок версионируется
+  • Подпись/шифрование архива, TTL ссылки
+  • Метрики/журналы, ретраи
+end note
+
+@enduml

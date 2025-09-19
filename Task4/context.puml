@@ -1,0 +1,35 @@
+@startuml
+' Context — Rates distribution to call centers (Task4)
+skinparam dpi 140
+skinparam shadowing false
+skinparam rectangle {BackgroundColor #F7FAFC; BorderColor #4A5568}
+skinparam ArrowColor #2D3748
+skinparam defaultFontName DejaVu Sans
+
+title Контекст: Публикация депозитных ставок для кол-центров (MVP+)
+
+actor "Менеджер бэк-офиса (депозиты)" as A_BACK
+actor "Оператор кол-центра" as A_CC
+actor "Оператор партнёрского КЦ" as A_PCC
+
+rectangle "Автоматизированная банковская система (АБС)\n— Реестр ставок" as ABS
+rectangle "Система кол-центра" as CC
+rectangle "Партнёрский кол-центр" as PCC
+rectangle "Адаптер/ETL/Планировщик" as INT
+rectangle "Зона обмена файлами (read-only ссылка/почта)" as FILES
+
+A_BACK -down-> ABS : Ведение/утверждение ставок
+CC -left-> INT : Получение ставок (внутр. чтение, кэш, TTL)
+INT -left-> ABS : Read-only из реестра ставок
+INT -down-> FILES : Формирование файла CSV/XLSX\nшифрование/срок жизни ссылки
+PCC -down-> FILES : Регламентный забор файла\n(без API-вызовов партнёра)
+
+A_CC -right-> CC : Консультация клиента по ставкам
+A_PCC -right-> PCC : Консультация клиента по ставкам
+
+legend right
+  • Единый источник — АБС (реестр ставок)
+  • Внутренний кол-центр: кэшируемые чтения
+  • Партнерский КЦ: файловая выдача без API
+endlegend
+@enduml
